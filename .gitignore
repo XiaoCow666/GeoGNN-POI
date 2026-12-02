@@ -1,0 +1,35 @@
+# Python bytecode & environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Raw & large generated datasets (reproducible via python -m ml.data_pipeline)
+data/raw/
+data/processed/*.csv
+data/processed/*.npz
+
+# Trained model weights & local runtime SQLite DB (reproducible via python -m ml.train_and_eval)
+artifacts/embeddings/
+artifacts/*.db
+artifacts/*.db-journal
+
+# Cloudflare generated bundle & Wrangler local state (reproducible via python -m cloudflare.export_edge_assets)
+cloudflare/public/
+cloudflare/.wrangler/
+cloudflare/node_modules/
+
+# Secrets & local environment files
+.env
+.env.*
+*.pem
+*.key
+
+# Editor & OS metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
