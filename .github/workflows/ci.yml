@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Compile-check Python modules
+        run: python -m compileall -q ml backend tests run.py cloudflare/export_edge_assets.py
+
+      - name: Run geospatial & adaptive decay checks
+        run: |
+          pip install --no-cache-dir numpy
+          python -c "
+          import numpy as np
+          from ml.geo_utils import haversine_km, compute_geo_decay, compute_fused_scores
+          d = haversine_km(40.7580, -73.9855, 40.7484, -73.9857)
+          assert 1.0 < d < 1.15, f'Unexpected distance: {d}'
+          for m in ('exponential', 'powerlaw', 'gaussian', 'adaptive'):
+              dec = compute_geo_decay(np.array([0.0, 1.0, 5.0]), mode=m, alpha=0.5, user_density=2500.0)
+              assert np.all(np.diff(dec) < 0)
+          fused, _, _ = compute_fused_scores(np.array([0.9, 0.2]), np.array([10.0, 0.2]), weight_geo=0.8)
+          assert int(np.argmax(fused)) == 1
+          print('Geospatial checks passed!')
+          "
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Syntax-check Worker and Frontend JavaScript
+        run: |
+          node --check cloudflare/src/worker.js
+          node --check frontend/js/api.js
+          node --check frontend/js/map_view.js
+          node --check frontend/js/charts.js
+          node --check frontend/js/main.js
