@@ -1,5 +1,8 @@
-/* High-DPI Canvas Geospatial Engine with Offline NYC Borough GeoJSON,
- * Web Mercator Projection, Distance Rings, Trajectory Scrubber, & Optional Carto Tiles
+/* High-DPI Canvas Geospatial Engine 2.0:
+ * - Offline NYC Borough GeoJSON + Optional Carto Tiles
+ * - Touch Pan + Smart Viewport Centering (accounting for Inspector Drawer)
+ * - Hover Distance Arc from Anchor to Highlighted POI
+ * - Spatiotemporal Trajectory Playback & Distance Rings
  */
 
 window.GeoMapView = (() => {
@@ -12,10 +15,10 @@ window.GeoMapView = (() => {
 
   let boroughsGeo = null;
   let bgPois = [];
-  let trajectoryData = null; // { anchor, train_trajectory, test_ground_truth }
-  let recData = null; // { anchor, pure_top_k, fused_top_k }
+  let trajectoryData = null;
+  let recData = null;
   let trajStep = 0;
-  let highlightPoiIdx = null;
+  let highlightPoi = null; // { poi_idx, lat, lon, distance_km, name }
   let pickAnchorMode = false;
   let onCustomAnchorCallback = null;
 
@@ -39,10 +42,9 @@ window.GeoMapView = (() => {
   let isDragging = false;
   let dragMoved = false;
   let dragStart = { x: 0, y: 0, lat: 0, lon: 0 };
-  let interactiveHitTargets = []; // [{ x, y, r, info }]
+  let interactiveHitTargets = [];
   const tileCache = new Map();
 
-  // ---- Web Mercator Math (256px * 2^zoom world) ----
   function lonToWorldX(lon, zoom) {
     return ((lon + 180.0) / 360.0) * 256.0 * Math.pow(2, zoom);
   }
@@ -94,11 +96,12 @@ window.GeoMapView = (() => {
   }
 
   function resize() {
-    if (!canvas) return;
-    const dpr = window.devicePixelRatio || 1;
+    if (!canvas || !canvas.parentElement) return;
     const rect = canvas.parentElement.getBoundingClientRect();
-    canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-    canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    if (rect.width === 0 || rect.height === 0) return;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.floor(rect.width * dpr);
+    canvas.height = Math.floor(rect.height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     render();
   }
@@ -156,9 +159,9 @@ window.GeoMapView = (() => {
   function drawBoroughs() {
     if (!boroughsGeo || !boroughsGeo.features) return;
     ctx.save();
-    ctx.fillStyle = layers.tiles ? "rgba(255,255,255,0.12)" : "#ffffff";
+    ctx.fillStyle = layers.tiles ? "rgba(255,255,255,0.10)" : "#ffffff";
     ctx.strokeStyle = "#cbd5e1";
-    ctx.lineWidth = 1.25;
+    ctx.lineWidth = 1.2;
 
     for (const feat of boroughsGeo.features) {
       const geom = feat.geometry || {};
@@ -172,7 +175,6 @@ window.GeoMapView = (() => {
       ctx.stroke();
     }
 
-    // Subtle NYC borough watermarks
     const labels = [
       { name: "Manhattan 曼哈顿", lat: 40.776, lon: -73.968 },
       { name: "Brooklyn 布鲁克林", lat: 40.652, lon: -73.95 },
@@ -206,7 +208,7 @@ window.GeoMapView = (() => {
     ctx.fill();
     if (stroke) {
       ctx.strokeStyle = stroke;
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.25;
       ctx.stroke();
     }
     ctx.restore();
@@ -222,17 +224,10 @@ window.GeoMapView = (() => {
     ctx.fillStyle = "#dce8f2";
     ctx.fillRect(0, 0, w, h);
 
-    // 2. Optional live tiles
-    if (layers.tiles) {
-      drawCartoTiles();
-    }
+    if (layers.tiles) drawCartoTiles();
+    if (layers.boroughs) drawBoroughs();
 
-    // 3. Offline NYC boroughs GeoJSON
-    if (layers.boroughs) {
-      drawBoroughs();
-    }
-
-    // 4. Background POI density scatter
+    // 2. Background POI density scatter
     if (layers.bgpois && bgPois.length) {
       ctx.save();
       for (const poi of bgPois) {
@@ -249,7 +244,7 @@ window.GeoMapView = (() => {
       ctx.restore();
     }
 
-    // 5. Distance Rings around Anchor
+    // 3. Distance Rings around Anchor
     const anchor = recData?.anchor || trajectoryData?.anchor;
     if (layers.rings && anchor) {
       const ap = project(anchor.lat, anchor.lon);
@@ -260,18 +255,18 @@ window.GeoMapView = (() => {
         ctx.arc(ap.x, ap.y, radPx, 0, Math.PI * 2);
         ctx.fillStyle = idx === 0 ? "rgba(16, 185, 129, 0.06)" : "transparent";
         if (idx === 0) ctx.fill();
-        ctx.strokeStyle = "rgba(239, 68, 68, 0.42)";
+        ctx.strokeStyle = "rgba(239, 68, 68, 0.38)";
         ctx.setLineDash([5, 4]);
         ctx.lineWidth = 1.1;
         ctx.stroke();
         ctx.fillStyle = "#dc2626";
         ctx.font = "600 10.5px JetBrains Mono, monospace";
-        ctx.fillText(`${km} km`, ap.x + 4, ap.y - radPx + 12);
+        ctx.fillText(`${km} km`, ap.x + 6, ap.y - radPx + 13);
         ctx.restore();
       });
     }
 
-    // 6. Historical Check-in Trajectory + Scrubber Highlight
+    // 4. Historical Check-in Trajectory
     if (layers.traj && trajectoryData?.train_trajectory?.length) {
       const seq = trajectoryData.train_trajectory;
       const activeLimit = Math.max(1, Math.min(seq.length, trajStep || seq.length));
@@ -290,7 +285,7 @@ window.GeoMapView = (() => {
         const pt = project(seq[i].lat, seq[i].lon);
         const isCurrent = i === activeLimit - 1;
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, isCurrent ? 5.5 : 3.2, 0, Math.PI * 2);
+        ctx.arc(pt.x, pt.y, isCurrent ? 5.2 : 3.0, 0, Math.PI * 2);
         ctx.fillStyle = isCurrent ? "#0f172a" : "#64748b";
         ctx.fill();
         ctx.strokeStyle = "#fff";
@@ -307,11 +302,11 @@ window.GeoMapView = (() => {
       ctx.restore();
     }
 
-    // 7. Test Ground Truth POIs
+    // 5. Test Ground Truth POIs
     if (layers.gt && trajectoryData?.test_ground_truth?.length) {
       trajectoryData.test_ground_truth.forEach((gt) => {
         const p = project(gt.lat, gt.lon);
-        drawStar(p.x, p.y, 7.5, "#f59e0b", "#78350f");
+        drawStar(p.x, p.y, 7.2, "#f59e0b", "#78350f");
         interactiveHitTargets.push({
           x: p.x,
           y: p.y,
@@ -321,14 +316,16 @@ window.GeoMapView = (() => {
       });
     }
 
-    // 8. Pure Interest Top-K (Royal Blue hollow/ring circles)
+    const hlIdx = highlightPoi ? highlightPoi.poi_idx : null;
+
+    // 6. Pure Interest Top-K
     if (layers.pure && recData?.pure_top_k?.length) {
       recData.pure_top_k.forEach((it) => {
         const p = project(it.lat, it.lon);
-        const isHl = highlightPoiIdx === it.poi_idx;
+        const isHl = hlIdx === it.poi_idx;
         ctx.save();
         ctx.beginPath();
-        ctx.arc(p.x, p.y, isHl ? 10 : 6.8, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, isHl ? 10.5 : 6.5, 0, Math.PI * 2);
         ctx.fillStyle = "rgba(37, 99, 235, 0.18)";
         ctx.fill();
         ctx.strokeStyle = "#2563eb";
@@ -347,18 +344,18 @@ window.GeoMapView = (() => {
       });
     }
 
-    // 9. Geo-Fused Top-K (Emerald Green solid markers)
+    // 7. Geo-Fused Top-K
     if (layers.fused && recData?.fused_top_k?.length) {
       recData.fused_top_k.forEach((it) => {
         const p = project(it.lat, it.lon);
-        const isHl = highlightPoiIdx === it.poi_idx;
+        const isHl = hlIdx === it.poi_idx;
         ctx.save();
         ctx.beginPath();
-        ctx.arc(p.x, p.y, isHl ? 10.5 : 7.2, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, isHl ? 11 : 7, 0, Math.PI * 2);
         ctx.fillStyle = it.hit_test ? "#059669" : "#10b981";
         ctx.fill();
         ctx.strokeStyle = it.hit_test ? "#fbbf24" : "#064e3b";
-        ctx.lineWidth = it.hit_test || isHl ? 2.4 : 1.4;
+        ctx.lineWidth = it.hit_test || isHl ? 2.5 : 1.4;
         ctx.stroke();
         ctx.fillStyle = "#065f46";
         ctx.font = "700 10px JetBrains Mono, monospace";
@@ -373,7 +370,40 @@ window.GeoMapView = (() => {
       });
     }
 
-    // 10. Anchor Marker (Red Star / Pin on top)
+    // 8. Hover Distance Arc connecting Anchor -> Highlighted POI
+    if (anchor && highlightPoi) {
+      const ap = project(anchor.lat, anchor.lon);
+      const tp = project(highlightPoi.lat, highlightPoi.lon);
+      const midX = (ap.x + tp.x) / 2;
+      const midY = (ap.y + tp.y) / 2 - Math.min(48, Math.hypot(tp.x - ap.x, tp.y - ap.y) * 0.22);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(ap.x, ap.y);
+      ctx.quadraticCurveTo(midX, midY, tp.x, tp.y);
+      ctx.strokeStyle = "#2563eb";
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([6, 4]);
+      ctx.stroke();
+
+      // Distance badge at curve apex
+      const lbl = `${Number(highlightPoi.distance_km).toFixed(2)} km`;
+      ctx.setLineDash([]);
+      ctx.font = "700 11px JetBrains Mono, monospace";
+      const tw = ctx.measureText(lbl).width + 14;
+      const bx = midX - tw / 2;
+      const by = (ap.y + tp.y) / 2 - Math.min(26, Math.hypot(tp.x - ap.x, tp.y - ap.y) * 0.11) - 12;
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.roundRect(bx, by, tw, 22, 11);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.fillText(lbl, midX, by + 14.5);
+      ctx.restore();
+    }
+
+    // 9. Anchor Marker on top
     if (anchor) {
       const ap = project(anchor.lat, anchor.lon);
       drawStar(ap.x, ap.y, 11, "#ef4444", "#ffffff");
@@ -389,22 +419,92 @@ window.GeoMapView = (() => {
   function focusOnUser() {
     const anchor = recData?.anchor || trajectoryData?.anchor;
     if (!anchor) return;
+    view.zoom = window.innerWidth < 768 ? 12.6 : 13.0;
     view.lat = anchor.lat;
     view.lon = anchor.lon;
-    view.zoom = 13.0;
+
+    // Offset center slightly if desktop panels are open so anchor rests in open map corridor
+    if (window.innerWidth >= 1024 && canvas) {
+      const stage = document.getElementById("map-stage");
+      const leftPad = stage?.classList.contains("controls-open") ? 304 : 40;
+      const rightPad = stage?.classList.contains("drawer-open") ? 404 : 40;
+      const shiftPx = (rightPad - leftPad) / 2;
+      const centerWx = lonToWorldX(anchor.lon, view.zoom) + shiftPx;
+      view.lon = worldXToLon(centerWx, view.zoom);
+    }
     render();
   }
 
   function resetNYC() {
     view.lat = DEFAULT_CENTER.lat;
     view.lon = DEFAULT_CENTER.lon;
-    view.zoom = DEFAULT_ZOOM;
+    view.zoom = window.innerWidth < 768 ? 11.1 : DEFAULT_ZOOM;
     render();
   }
 
   function zoomBy(delta) {
     view.zoom = Math.max(10.0, Math.min(16.5, view.zoom + delta));
     render();
+  }
+
+  function beginDrag(clientX, clientY) {
+    isDragging = true;
+    dragMoved = false;
+    dragStart = { x: clientX, y: clientY, lat: view.lat, lon: view.lon };
+    canvas.classList.add("grabbing");
+  }
+
+  function moveDrag(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
+
+    if (isDragging) {
+      const dx = clientX - dragStart.x;
+      const dy = clientY - dragStart.y;
+      if (Math.hypot(dx, dy) > 4) dragMoved = true;
+      const startWx = lonToWorldX(dragStart.lon, view.zoom);
+      const startWy = latToWorldY(dragStart.lat, view.zoom);
+      view.lon = worldXToLon(startWx - dx, view.zoom);
+      view.lat = worldYToLat(startWy - dy, view.zoom);
+      render();
+      return;
+    }
+
+    if (mx >= 0 && my >= 0 && mx <= rect.width && my <= rect.height) {
+      let hit = null;
+      for (let i = interactiveHitTargets.length - 1; i >= 0; i--) {
+        const t = interactiveHitTargets[i];
+        if (Math.hypot(mx - t.x, my - t.y) <= t.r) {
+          hit = t;
+          break;
+        }
+      }
+      if (hit && tooltipEl) {
+        tooltipEl.innerHTML = hit.info;
+        tooltipEl.style.display = "block";
+        tooltipEl.style.left = `${Math.min(rect.width - 255, mx + 14)}px`;
+        tooltipEl.style.top = `${Math.max(10, my - 10)}px`;
+      } else if (tooltipEl) {
+        tooltipEl.style.display = "none";
+      }
+    }
+  }
+
+  function endDrag(clientX, clientY) {
+    if (!isDragging) return;
+    isDragging = false;
+    canvas.classList.remove("grabbing");
+    if (!dragMoved && pickAnchorMode) {
+      const rect = canvas.getBoundingClientRect();
+      const mx = clientX - rect.left;
+      const my = clientY - rect.top;
+      if (mx >= 0 && my >= 0 && mx <= rect.width && my <= rect.height) {
+        const geoPt = unproject(mx, my);
+        setPickAnchorMode(false);
+        if (onCustomAnchorCallback) onCustomAnchorCallback(geoPt.lat, geoPt.lon);
+      }
+    }
   }
 
   async function init(canvasId, tooltipId, onCustomAnchor) {
@@ -422,73 +522,39 @@ window.GeoMapView = (() => {
 
     window.addEventListener("resize", resize);
 
-    canvas.addEventListener("mousedown", (e) => {
-      isDragging = true;
-      dragMoved = false;
-      dragStart = { x: e.clientX, y: e.clientY, lat: view.lat, lon: view.lon };
-      canvas.classList.add("grabbing");
-    });
+    canvas.addEventListener("mousedown", (e) => beginDrag(e.clientX, e.clientY));
+    window.addEventListener("mousemove", (e) => moveDrag(e.clientX, e.clientY));
+    window.addEventListener("mouseup", (e) => endDrag(e.clientX, e.clientY));
 
-    window.addEventListener("mousemove", (e) => {
-      const rect = canvas.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-
-      if (isDragging) {
-        const dx = e.clientX - dragStart.x;
-        const dy = e.clientY - dragStart.y;
-        if (Math.hypot(dx, dy) > 4) dragMoved = true;
-        const startWx = lonToWorldX(dragStart.lon, view.zoom);
-        const startWy = latToWorldY(dragStart.lat, view.zoom);
-        view.lon = worldXToLon(startWx - dx, view.zoom);
-        view.lat = worldYToLat(startWy - dy, view.zoom);
-        render();
-        return;
-      }
-
-      // Hover hit detection
-      if (mx >= 0 && my >= 0 && mx <= rect.width && my <= rect.height) {
-        let hit = null;
-        for (let i = interactiveHitTargets.length - 1; i >= 0; i--) {
-          const t = interactiveHitTargets[i];
-          if (Math.hypot(mx - t.x, my - t.y) <= t.r) {
-            hit = t;
-            break;
-          }
+    // Touch pan support for mobile/tablet
+    canvas.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length === 1) {
+          beginDrag(e.touches[0].clientX, e.touches[0].clientY);
         }
-        if (hit && tooltipEl) {
-          tooltipEl.innerHTML = hit.info;
-          tooltipEl.style.display = "block";
-          tooltipEl.style.left = `${Math.min(rect.width - 250, mx + 14)}px`;
-          tooltipEl.style.top = `${Math.max(10, my - 10)}px`;
-        } else if (tooltipEl) {
-          tooltipEl.style.display = "none";
+      },
+      { passive: true }
+    );
+    canvas.addEventListener(
+      "touchmove",
+      (e) => {
+        if (e.touches.length === 1 && isDragging) {
+          moveDrag(e.touches[0].clientX, e.touches[0].clientY);
         }
-      }
-    });
-
-    window.addEventListener("mouseup", (e) => {
-      if (!isDragging) return;
-      isDragging = false;
-      canvas.classList.remove("grabbing");
-      if (!dragMoved && pickAnchorMode) {
-        const rect = canvas.getBoundingClientRect();
-        const mx = e.clientX - rect.left;
-        const my = e.clientY - rect.top;
-        if (mx >= 0 && my >= 0 && mx <= rect.width && my <= rect.height) {
-          const geoPt = unproject(mx, my);
-          setPickAnchorMode(false);
-          if (onCustomAnchorCallback) onCustomAnchorCallback(geoPt.lat, geoPt.lon);
-        }
-      }
+      },
+      { passive: true }
+    );
+    canvas.addEventListener("touchend", (e) => {
+      const t = e.changedTouches[0];
+      if (t) endDrag(t.clientX, t.clientY);
     });
 
     canvas.addEventListener(
       "wheel",
       (e) => {
         e.preventDefault();
-        const factor = e.deltaY < 0 ? 0.35 : -0.35;
-        zoomBy(factor);
+        zoomBy(e.deltaY < 0 ? 0.35 : -0.35);
       },
       { passive: false }
     );
@@ -498,9 +564,7 @@ window.GeoMapView = (() => {
 
   function setPickAnchorMode(enabled) {
     pickAnchorMode = !!enabled;
-    if (canvas) {
-      canvas.classList.toggle("crosshair", pickAnchorMode);
-    }
+    if (canvas) canvas.classList.toggle("crosshair", pickAnchorMode);
   }
 
   function setLayer(name, enabled) {
@@ -518,9 +582,7 @@ window.GeoMapView = (() => {
       trajectoryData = traj;
       trajStep = traj?.train_trajectory?.length || 0;
     }
-    if (rec !== undefined) {
-      recData = rec;
-    }
+    if (rec !== undefined) recData = rec;
     render();
   }
 
@@ -529,8 +591,8 @@ window.GeoMapView = (() => {
     render();
   }
 
-  function setHighlightPoi(poiIdx) {
-    highlightPoiIdx = poiIdx;
+  function setHighlightPoi(poiObjOrNull) {
+    highlightPoi = poiObjOrNull;
     render();
   }
 

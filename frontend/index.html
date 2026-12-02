@@ -10,7 +10,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-logo">G²</div>
-      <div>
+      <div class="brand-text">
         <div class="brand-title">GeoGNN-POI 空间智能推荐平台</div>
         <div class="brand-sub">多视图图神经网络 · 密度自适应地理衰减</div>
       </div>
@@ -32,17 +32,27 @@
   </header>
 
   <main class="workspace-container">
-    <!-- ==================== 1. 空间推荐工作台 ==================== -->
+    <!-- ==================== PAGE 1: 空间推荐工作台 (Felt × Apple Maps) ==================== -->
     <section class="workspace active" id="ws-workbench">
-      <div class="map-stage">
+      <div class="map-stage controls-open drawer-open" id="map-stage">
         <canvas id="map-canvas"></canvas>
         <div class="map-tooltip" id="map-tooltip"></div>
 
-        <!-- 左侧控制浮窗 -->
+        <!-- 移动端快捷调参按钮 -->
+        <div class="mobile-wb-actions">
+          <button class="tool-pill-btn" id="btn-mobile-controls">⚙ 参数配置</button>
+        </div>
+
+        <!-- 顶部居中指标胶囊 -->
+        <div class="glass-panel top-metric-pill" id="top-metric-pill">
+          <span class="badge badge-slate">加载中...</span>
+        </div>
+
+        <!-- 左侧悬浮参数控制栏 -->
         <aside class="glass-panel control-panel" id="control-panel">
           <div class="panel-header">
             <span>推荐参数与情景控制</span>
-            <button class="btn btn-sm" id="btn-toggle-controls">收起</button>
+            <button class="btn btn-xs" id="btn-toggle-controls">收起</button>
           </div>
           <div class="panel-body">
             <div class="field-group">
@@ -60,7 +70,7 @@
             <div class="field-group">
               <div class="field-label">
                 <span>选择 Foursquare 真实用户</span>
-                <button class="btn btn-sm" id="btn-random-user" style="padding:2px 6px;">随机挑选</button>
+                <button class="btn btn-xs" id="btn-random-user">随机挑选</button>
               </div>
               <select id="select-user"></select>
             </div>
@@ -104,22 +114,21 @@
               <input type="range" id="slider-topk" min="5" max="20" step="1" value="10" />
             </div>
 
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:2px;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
               <button class="btn btn-sm" id="btn-pick-anchor">地图选起点</button>
-              <button class="btn btn-sm" id="btn-reset-anchor">重置真实锚点</button>
+              <button class="btn btn-sm" id="btn-reset-anchor">重置锚点</button>
             </div>
 
             <button class="btn btn-primary" id="btn-run-recommend">生成推荐并保存记录</button>
           </div>
         </aside>
 
-        <!-- 右上角图层树 -->
-        <aside class="glass-panel layer-panel" id="layer-panel">
-          <div class="layer-title">
-            <span>空间图层控制 (Layer Tree)</span>
-            <button class="btn btn-sm" id="btn-toggle-layers" style="padding:1px 6px;">-</button>
+        <!-- 右上角按需弹出式图层树 & 缩放按钮 -->
+        <div class="map-tools-stack" id="map-tools-stack">
+          <div class="tools-row">
+            <button class="tool-pill-btn" id="btn-toggle-layers">图层控制 ▾</button>
           </div>
-          <div class="layer-list">
+          <div class="layer-popover" id="layer-popover">
             <label class="layer-item">
               <span class="layer-left"><span class="dot-legend" style="background:#94a3b8"></span>NYC 五大区底图</span>
               <input type="checkbox" id="lyr-boroughs" checked />
@@ -153,245 +162,264 @@
               <input type="checkbox" id="lyr-tiles" />
             </label>
           </div>
-        </aside>
-
-        <!-- 缩放按钮 -->
-        <div class="map-zoom-controls">
-          <button class="zoom-btn" id="btn-zoom-in" title="放大">+</button>
-          <button class="zoom-btn" id="btn-zoom-out" title="缩小">−</button>
-          <button class="zoom-btn" id="btn-zoom-focus" title="聚焦当前用户" style="font-size:13px;">⌖</button>
-          <button class="zoom-btn" id="btn-zoom-nyc" title="全览纽约" style="font-size:12px;">NY</button>
+          <div class="map-zoom-col">
+            <button class="zoom-btn" id="btn-zoom-in" title="放大">+</button>
+            <button class="zoom-btn" id="btn-zoom-out" title="缩小">−</button>
+            <button class="zoom-btn" id="btn-zoom-focus" title="聚焦当前用户" style="font-size:13px;">⌖</button>
+            <button class="zoom-btn" id="btn-zoom-nyc" title="全览纽约" style="font-size:11px;">NY</button>
+          </div>
         </div>
 
-        <!-- 时空轨迹播放器 -->
-        <div class="glass-panel scrubber-bar dock-open" id="scrubber-bar">
-          <button class="btn btn-sm btn-primary" id="btn-play-traj">播放轨迹</button>
+        <!-- 底部居中时空轨迹回放胶囊 -->
+        <div class="glass-panel scrubber-bar" id="scrubber-bar">
+          <button class="btn btn-xs btn-primary" id="btn-play-traj">播放轨迹</button>
           <input type="range" id="slider-traj" min="0" max="0" value="0" />
           <div class="scrubber-meta tabular" id="traj-meta">0 / 0</div>
         </div>
 
-        <!-- 底部双栏推荐结果对照抽屉 -->
-        <section class="glass-panel dock-drawer" id="dock-drawer">
-          <div class="dock-header">
-            <div class="dock-badges" id="dock-summary-badges">
-              <span class="badge badge-slate">等待执行推荐...</span>
+        <!-- 右侧可折叠空间结果检查器（移动端变为三态 Bottom Sheet） -->
+        <aside class="glass-panel inspector-drawer sheet-peek" id="inspector-drawer">
+          <div class="sheet-handle-area" id="sheet-handle-area">
+            <div class="sheet-pill-handle"></div>
+            <div class="sheet-summary-row">
+              <span id="mobile-sheet-summary" class="ellipsis" style="font-weight:600; font-size:12.5px;">推荐结果</span>
+              <span id="mobile-sheet-badge" class="badge badge-emerald">点击展开</span>
             </div>
-            <button class="btn btn-sm" id="btn-toggle-dock">折叠对照面板</button>
           </div>
-          <div class="dock-body">
-            <div class="rec-column">
-              <div class="rec-col-head">
-                <span style="color:var(--accent-blue);">仅兴趣得分 Top-K（无地理约束）</span>
-                <span class="tabular" id="pure-col-meta" style="color:var(--text-muted);">-</span>
-              </div>
-              <div class="rec-table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>兴趣点与类别</th>
-                      <th>距离(km)</th>
-                      <th>兴趣分</th>
-                      <th>状态</th>
-                      <th>操作</th>
-                    </tr>
-                  </thead>
-                  <tbody id="tbody-pure"></tbody>
-                </table>
-              </div>
-            </div>
 
-            <div class="rec-column">
-              <div class="rec-col-head">
-                <span style="color:var(--accent-emerald);">融合地理距离 Top-K（空间重排）</span>
-                <span class="tabular" id="fused-col-meta" style="color:var(--text-muted);">-</span>
-              </div>
-              <div class="rec-table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>兴趣点与类别</th>
-                      <th>距离(km)</th>
-                      <th>综合分</th>
-                      <th>排名变化</th>
-                      <th>操作</th>
-                    </tr>
-                  </thead>
-                  <tbody id="tbody-fused"></tbody>
-                </table>
-              </div>
+          <div class="panel-header">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span>空间结果检查器</span>
+              <span id="inspector-hit-badge" class="badge badge-amber">命中 -</span>
+            </div>
+            <button class="btn btn-xs" id="btn-toggle-inspector">收起</button>
+          </div>
+
+          <div class="inspector-tabs-wrap">
+            <div class="seg-group" id="inspector-mode-tabs">
+              <button class="seg-btn active" data-mode="fused">地理融合 Top-K</button>
+              <button class="seg-btn" data-mode="pure">仅兴趣 Top-K</button>
+              <button class="seg-btn" data-mode="compare">双榜对比</button>
+            </div>
+            <div id="inspector-submeta" class="field-label" style="font-weight:500;">
+              <span>悬停卡片可在地图高亮连线</span>
+              <span class="tabular" id="inspector-dist-diff">-</span>
             </div>
           </div>
-        </section>
+
+          <div class="inspector-body" id="inspector-body"></div>
+        </aside>
       </div>
     </section>
 
-    <!-- ==================== 2. 多算法评估看板 ==================== -->
+    <!-- ==================== PAGE 2: 多算法评估看板 (Dark Hero + 12-Col Bento) ==================== -->
     <section class="workspace" id="ws-benchmark">
       <div class="workspace-scroll">
-        <div class="kpi-grid" id="benchmark-kpis"></div>
-        <div class="bento-grid">
-          <div class="card">
-            <div class="card-head">
-              <div class="card-title">仅兴趣得分 vs 融合地理距离对比</div>
-              <select id="bench-metric-select" style="width:150px;">
-                <option value="recall@10">Recall@10</option>
-                <option value="ndcg@10">NDCG@10</option>
-                <option value="avg_dist@10">平均距离 (km)</option>
-              </select>
-            </div>
-            <div class="svg-chart-box" id="chart-pure-vs-geo"></div>
-          </div>
+        <div class="page-inner">
+          <div class="hero-banner" id="benchmark-hero"></div>
 
-          <div class="card">
-            <div class="card-head">
-              <div class="card-title">稠密区域 vs 稀疏区域泛化能力 (Geo-Fused Recall@10)</div>
+          <div class="bento-12">
+            <div class="card span-8">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">仅兴趣得分 vs 融合地理距离性能对比</div>
+                  <div class="card-sub">严格按每名用户时间戳前 80% 训练、后 20% 测试，覆盖 5 组图表示模型</div>
+                </div>
+                <select id="bench-metric-select" style="width:155px;">
+                  <option value="recall@10">Recall@10</option>
+                  <option value="ndcg@10">NDCG@10</option>
+                  <option value="avg_dist@10">平均距离 (km)</option>
+                </select>
+              </div>
+              <div class="svg-chart-box" id="chart-pure-vs-geo"></div>
             </div>
-            <div class="svg-chart-box" id="chart-dense-sparse"></div>
-          </div>
 
-          <div class="card">
-            <div class="card-head">
-              <div class="card-title">地理融合权重 λ 敏感性权衡曲线</div>
+            <div class="card span-4">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">四种距离衰减函数对比</div>
+                  <div class="card-sub">以最优模型为基准评估衰减函数有效性</div>
+                </div>
+              </div>
+              <div id="decay-bars-box"></div>
             </div>
-            <div class="svg-chart-box" id="chart-weight-sens"></div>
-          </div>
 
-          <div class="card">
-            <div class="card-head">
-              <div class="card-title">四种距离衰减函数对比 (含密度自适应衰减)</div>
+            <div class="card span-6">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">稠密区 vs 稀疏区空间泛化能力</div>
+                  <div class="card-sub">按 1km 签到密度中位数（1736.5）划分 540 稠密 / 540 稀疏用户</div>
+                </div>
+              </div>
+              <div class="svg-chart-box" id="chart-dense-sparse"></div>
             </div>
-            <div class="svg-chart-box" id="chart-decay-comp"></div>
-          </div>
 
-          <div class="card card-full">
-            <div class="card-head">
-              <div class="card-title">图神经网络 BPR 训练损失收敛曲线</div>
+            <div class="card span-6">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">地理融合权重 λ 敏感性双轴权衡曲线</div>
+                  <div class="card-sub">绿色高光区标示准确率提升且距离显著收敛的黄金甜点区</div>
+                </div>
+              </div>
+              <div class="svg-chart-box" id="chart-weight-sens"></div>
             </div>
-            <div class="svg-chart-box" id="chart-loss-curves"></div>
-          </div>
 
-          <div class="card card-full">
-            <div class="card-head">
-              <div class="card-title">全模型定量评估汇总表 (Foursquare NYC 严格按时间 80/20 划分)</div>
+            <div class="card span-5">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">GNN BPR 训练损失收敛曲线</div>
+                  <div class="card-sub">GPU 加速训练 120 轮收敛轨迹</div>
+                </div>
+              </div>
+              <div class="svg-chart-box" id="chart-loss-curves"></div>
             </div>
-            <div style="overflow-x:auto;">
-              <table>
-                <thead>
-                  <tr>
-                    <th>模型名称</th>
-                    <th>方案</th>
-                    <th>Recall@5</th>
-                    <th>Recall@10</th>
-                    <th>Recall@20</th>
-                    <th>NDCG@10</th>
-                    <th>均距@10 (km)</th>
-                    <th>稠密 R@10</th>
-                    <th>稀疏 R@10</th>
-                  </tr>
-                </thead>
-                <tbody id="tbody-benchmark"></tbody>
-              </table>
+
+            <div class="card span-7">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">全模型定量评估汇总表</div>
+                  <div class="card-sub">突出展示各模型在 Recall@K、NDCG@10、平均距离及分区域表现</div>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>模型名称</th>
+                      <th>方案</th>
+                      <th>R@5</th>
+                      <th>R@10</th>
+                      <th>R@20</th>
+                      <th>N@10</th>
+                      <th>均距(km)</th>
+                      <th>稠密R@10</th>
+                      <th>稀疏R@10</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbody-benchmark"></tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ==================== 3. POI 收藏与屏蔽管理 ==================== -->
+    <!-- ==================== PAGE 3: POI 收藏与屏蔽 (Discovery Gallery + Sticky Manager) ==================== -->
     <section class="workspace" id="ws-preferences">
       <div class="workspace-scroll">
-        <div class="split-grid">
-          <div class="card">
-            <div class="card-head">
-              <div class="card-title">搜索城市兴趣点并添加规则</div>
+        <div class="page-inner">
+          <div class="discovery-banner">
+            <div>
+              <div class="discovery-title">探索纽约城市兴趣点 · 定制个人白名单与黑名单</div>
+              <div style="font-size:12.5px; color:var(--text-secondary); margin-top:4px;">
+                加入「屏蔽名单」的地点将在空间推荐计算时实时过滤；「收藏名单」将在工作台重点高亮提示
+              </div>
             </div>
-            <div class="toolbar">
-              <input class="input" id="poi-search-input" placeholder="输入类别关键词或编号 (如 Coffee, Subway, Park)..." style="flex:1;" />
-              <select id="poi-search-region" style="width:120px;">
+            <div class="discovery-search-row">
+              <input class="input discovery-search-input" id="poi-search-input" placeholder="输入地点类别或编号搜索（如 Coffee, Subway, Park, Bar）..." />
+              <select id="poi-search-region" style="width:128px; border-radius:var(--radius-pill);">
                 <option value="all">全部区域</option>
                 <option value="dense">稠密区域</option>
                 <option value="sparse">稀疏区域</option>
               </select>
-              <button class="btn btn-primary" id="btn-search-pois">搜索</button>
+              <button class="btn btn-primary" id="btn-search-pois" style="border-radius:var(--radius-pill); padding:8px 18px;">搜索地点</button>
             </div>
-            <div style="max-height:520px; overflow-y:auto;">
-              <table>
-                <thead>
-                  <tr>
-                    <th>POI 名称</th>
-                    <th>区域</th>
-                    <th>签到量</th>
-                    <th>操作</th>
-                  </tr>
-                </thead>
-                <tbody id="tbody-poi-search"></tbody>
-              </table>
+            <div class="chip-row" id="poi-category-chips">
+              <button class="filter-chip active" data-cat="">全部类别</button>
+              <button class="filter-chip" data-cat="Coffee">Coffee 咖啡馆</button>
+              <button class="filter-chip" data-cat="Subway">Subway 地铁站</button>
+              <button class="filter-chip" data-cat="Park">Park 公园</button>
+              <button class="filter-chip" data-cat="Bar">Bar 酒吧</button>
+              <button class="filter-chip" data-cat="Food">Food 餐厅</button>
+              <button class="filter-chip" data-cat="Train">Train 火车站</button>
             </div>
           </div>
 
-          <div class="card">
-            <div class="card-head">
-              <div class="card-title">我的 POI 收藏与屏蔽名单</div>
-              <button class="btn btn-sm" id="btn-refresh-prefs">刷新</button>
+          <div class="gallery-split">
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <span style="font-weight:700; font-size:14px;">城市 POI 探索画廊</span>
+                <span class="badge badge-slate tabular" id="gallery-count-badge">加载中...</span>
+              </div>
+              <div class="poi-gallery-grid" id="poi-gallery-grid"></div>
             </div>
-            <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">
-              被加入“屏蔽名单”的兴趣点将在推荐计算时被自动剔除；“收藏名单”将在推荐列表中重点高亮标记（需登录）。
-            </p>
-            <div style="max-height:500px; overflow-y:auto;">
-              <table>
-                <thead>
-                  <tr>
-                    <th>类型</th>
-                    <th>兴趣点名称</th>
-                    <th>备注</th>
-                    <th>添加时间</th>
-                    <th>操作</th>
-                  </tr>
-                </thead>
-                <tbody id="tbody-my-prefs"></tbody>
-              </table>
-            </div>
+
+            <aside class="card sticky-manager">
+              <div class="card-head" style="margin-bottom:12px;">
+                <div class="card-title">我的规则管理器</div>
+                <button class="btn btn-xs" id="btn-refresh-prefs">刷新</button>
+              </div>
+              <div class="counter-pair">
+                <div class="counter-tile fav">
+                  <span style="font-size:11px; font-weight:600;">★ 已收藏白名单</span>
+                  <span class="tabular" id="pref-fav-count" style="font-size:20px; font-weight:700;">0</span>
+                </div>
+                <div class="counter-tile blk">
+                  <span style="font-size:11px; font-weight:600;">✕ 已屏蔽黑名单</span>
+                  <span class="tabular" id="pref-blk-count" style="font-size:20px; font-weight:700;">0</span>
+                </div>
+              </div>
+              <div class="seg-group" id="pref-filter-tabs" style="margin-bottom:12px;">
+                <button class="seg-btn active" data-ptype="all">全部规则</button>
+                <button class="seg-btn" data-ptype="favorite">仅看收藏</button>
+                <button class="seg-btn" data-ptype="blocked">仅看屏蔽</button>
+              </div>
+              <div class="rule-list" id="rule-list-box"></div>
+            </aside>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ==================== 4. 推荐历史溯源 ==================== -->
+    <!-- ==================== PAGE 4: 推荐历史溯源 (Audit Strip + Vertical Timeline) ==================== -->
     <section class="workspace" id="ws-history">
       <div class="workspace-scroll">
-        <div class="card">
-          <div class="card-head">
-            <div class="card-title">我的历史推荐记录与复盘审计</div>
+        <div class="history-container">
+          <div class="audit-strip">
+            <div class="audit-metrics" id="history-audit-metrics">
+              <div class="audit-stat">
+                <span class="audit-stat-label">累计实验记录</span>
+                <span class="audit-stat-val tabular" id="hist-stat-count">0</span>
+              </div>
+              <div class="audit-stat">
+                <span class="audit-stat-label">平均推荐距离降幅</span>
+                <span class="audit-stat-val tabular" id="hist-stat-drop" style="color:var(--accent-emerald);">0.0%</span>
+              </div>
+              <div class="audit-stat">
+                <span class="audit-stat-label">最常用图模型</span>
+                <span class="audit-stat-val" id="hist-stat-model" style="font-size:15px;">-</span>
+              </div>
+            </div>
             <div style="display:flex; gap:8px;">
-              <button class="btn btn-sm" id="btn-refresh-history">刷新列表</button>
-              <button class="btn btn-sm btn-danger" id="btn-clear-history">清空全部记录</button>
+              <button class="btn btn-sm" id="btn-refresh-history">刷新时间线</button>
+              <button class="btn btn-sm btn-danger" id="btn-clear-history">清空全部</button>
             </div>
           </div>
-          <div style="overflow-x:auto;">
-            <table>
-              <thead>
-                <tr>
-                  <th>记录时间</th>
-                  <th>目标用户</th>
-                  <th>图模型</th>
-                  <th>衰减函数 (α / λ)</th>
-                  <th>起点坐标</th>
-                  <th>纯兴趣均距</th>
-                  <th>融合后均距</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody id="tbody-history"></tbody>
-            </table>
-          </div>
+
+          <div id="history-timeline-root"></div>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- ==================== 登录 / 注册模态框 ==================== -->
+  <!-- 移动端底部固定 4-Tab 导航栏 -->
+  <nav class="mobile-nav" id="mobile-nav">
+    <button class="mobile-nav-btn active" data-tab="workbench">
+      <span>🗺️</span><span>工作台</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="benchmark">
+      <span>📊</span><span>评估看板</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="preferences">
+      <span>★</span><span>收藏屏蔽</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="history">
+      <span>🕒</span><span>历史溯源</span>
+    </button>
+  </nav>
+
+  <!-- 登录 / 注册模态框 -->
   <div class="modal-backdrop" id="auth-modal">
     <div class="modal-card">
       <div class="modal-tabs">
@@ -413,7 +441,7 @@
       </div>
       <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-subtle); font-size:11.5px; color:var(--text-muted); display:flex; justify-content:space-between; align-items:center;">
         <span>演示账号: <code class="tabular">demo / Demo123!</code></span>
-        <button class="btn btn-sm" id="btn-fill-demo">一键填入</button>
+        <button class="btn btn-xs" id="btn-fill-demo">一键填入</button>
       </div>
     </div>
   </div>
