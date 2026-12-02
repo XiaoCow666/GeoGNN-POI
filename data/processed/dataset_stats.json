@@ -1,0 +1,29 @@
+{
+  "dataset": "Foursquare NYC (TSMC2014)",
+  "num_users": 1080,
+  "num_pois": 4974,
+  "num_categories": 206,
+  "num_total_checkins": 141954,
+  "num_train_checkins": 113147,
+  "num_test_checkins": 28807,
+  "train_ratio": 0.7971,
+  "time_range_start": "2012-04-03 14:00:09",
+  "time_range_end": "2013-02-15 21:34:31",
+  "lat_range": [
+    40.557295,
+    40.9199660468801
+  ],
+  "lon_range": [
+    -74.25901478846667,
+    -73.68619904249773
+  ],
+  "spatial_radius_km": 1.0,
+  "k_spatial": 8,
+  "num_spatial_undirected_edges": 21887,
+  "poi_density_1km_median_threshold": 1331.5,
+  "user_anchor_density_1km_median_threshold": 1736.5,
+  "num_dense_pois": 2487,
+  "num_sparse_pois": 2487,
+  "num_dense_users": 540,
+  "num_sparse_users": 540
+}
