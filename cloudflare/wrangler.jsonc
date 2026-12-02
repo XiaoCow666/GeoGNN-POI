@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "geo-poi-recsys",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-02",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/edge-data/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "geo-poi-recsys-db",
+      "database_id": "f90c9a8a-46e4-4d38-8557-a1fdfb5656cb"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+[Unit]
+Description=GeoGNN-POI Spatial Recommendation Service (Gunicorn + UvicornWorker)
+After=network.target
+
+[Service]
+Type=notify
+User=webapp
+Group=webapp
+WorkingDirectory=/home/webapp/geo-poi-recsys
+Environment="PATH=/home/webapp/geo-poi-recsys/.venv/bin"
+Environment="POI_RECSYS_SECRET=replace-with-32-byte-random-secret"
+Environment="POI_HOST=127.0.0.1"
+Environment="POI_PORT=8000"
+ExecStart=/home/webapp/geo-poi-recsys/.venv/bin/gunicorn \
+    -k uvicorn.workers.UvicornWorker \
+    --workers 4 \
+    --bind 127.0.0.1:8000 \
+    --timeout 60 \
+    --access-logfile /var/log/poi-recsys/access.log \
+    --error-logfile /var/log/poi-recsys/error.log \
+    backend.app:app
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/home/webapp/geo-poi-recsys/artifacts /var/log/poi-recsys
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+{
+  "name": "geo-poi-recsys-edge",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  }
+}
